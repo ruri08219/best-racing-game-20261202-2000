@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cinder Loop Grand Prix</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #101014; overflow: hidden; }
+  body { font-family: Arial, Helvetica, sans-serif; color: #f2f2f2; }
+  #wrap { position: relative; width: 1280px; height: 720px; margin: 0 auto; }
+  #game { display: block; width: 1280px; height: 720px; background: #379146; }
+
+  /* HUD panels: pinned to the corners, off the road. */
+  .panel { position: absolute; background: rgba(12, 14, 20, 0.78); border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 8px; padding: 8px 12px; backdrop-filter: blur(2px); }
+  #hud-tl { top: 12px; left: 12px; min-width: 132px; }
+  #hud-lap { font-size: 22px; font-weight: bold; letter-spacing: 1px; }
+  #hud-pos { font-size: 26px; font-weight: bold; color: #ffd60a; }
+  #hud-tr { top: 12px; right: 12px; text-align: right; min-width: 150px; }
+  #hud-time { font-size: 22px; font-weight: bold; font-variant-numeric: tabular-nums; }
+  #hud-best { font-size: 12px; color: #b9c0cc; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  #hud-map { bottom: 12px; left: 12px; padding: 6px; }
+  #minimap { display: block; }
+  #hud-speed { bottom: 12px; right: 12px; text-align: right; min-width: 150px; }
+  #hud-speed b { font-size: 40px; font-weight: bold; font-variant-numeric: tabular-nums; }
+  #hud-speed span { font-size: 14px; color: #b9c0cc; }
+  #hud-speedbar-wrap { height: 6px; background: rgba(255,255,255,0.15); border-radius: 3px; margin-top: 4px; overflow: hidden; }
+  #hud-speedbar { height: 100%; width: 0%; background: #ffd60a; border-radius: 3px; }
+  .lbl { font-size: 10px; letter-spacing: 2px; color: #9aa3b2; }
+
+  /* Centre messages + countdown lights. */
+  #hud-msg { position: absolute; top: 96px; left: 50%; transform: translateX(-50%);
+    font-size: 30px; font-weight: bold; letter-spacing: 3px; color: #ffd60a;
+    text-shadow: 0 2px 8px rgba(0,0,0,0.7); white-space: nowrap; }
+  #hud-lights { position: absolute; top: 150px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 14px; background: rgba(12,14,20,0.8); padding: 12px 18px; border-radius: 10px;
+    border: 1px solid rgba(255,255,255,0.16); }
+  .light { width: 34px; height: 34px; border-radius: 50%; background: #3a0d0d; border: 2px solid #222; }
+  .light.on { background: #e63946; box-shadow: 0 0 18px #e63946; }
+  .light.go { background: #2a9d6b; box-shadow: 0 0 18px #2a9d6b; }
+  .hidden { display: none !important; }
+
+  /* Full-screen overlays: title + results. */
+  .screen { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; background: rgba(8, 10, 16, 0.82); z-index: 10; }
+  .screen h1 { font-size: 54px; letter-spacing: 4px; color: #ffd60a; text-shadow: 0 4px 0 #7a2e0e; }
+  .screen h2 { font-size: 16px; letter-spacing: 6px; color: #dfe3ea; margin: 6px 0 18px; font-weight: normal; }
+  .screen p.sub { font-size: 14px; color: #b9c0cc; max-width: 560px; text-align: center; line-height: 1.5; margin-bottom: 18px; }
+  .pick-row { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; justify-content: center; }
+  .car-card { display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer;
+    background: rgba(255,255,255,0.07); border: 2px solid rgba(255,255,255,0.14); color: #f2f2f2;
+    border-radius: 8px; padding: 9px 12px; font-size: 13px; font-weight: bold; min-width: 108px; }
+  .car-card small { font-weight: normal; color: #b9c0cc; font-size: 11px; }
+  .car-card.selected { border-color: #ffd60a; background: rgba(255,214,10,0.16); }
+  .car-card .swatch { width: 34px; height: 16px; border-radius: 8px; border: 1px solid rgba(0,0,0,0.4); }
+  .variant { cursor: pointer; background: rgba(255,255,255,0.07); border: 2px solid rgba(255,255,255,0.14);
+    color: #f2f2f2; border-radius: 8px; padding: 8px 16px; font-size: 13px; font-weight: bold; }
+  .variant.selected { border-color: #ffd60a; background: rgba(255,214,10,0.16); }
+  .big-btn { cursor: pointer; margin-top: 8px; background: #e63946; color: #fff; border: none;
+    border-radius: 10px; padding: 14px 44px; font-size: 20px; font-weight: bold; letter-spacing: 2px; }
+  .big-btn:hover { background: #f04452; }
+  .keys { font-size: 12px; color: #9aa3b2; margin-top: 16px; line-height: 1.7; text-align: center; }
+  .keys b { color: #dfe3ea; }
+
+  table.results { border-collapse: collapse; margin: 10px 0 18px; min-width: 520px; }
+  table.results th, table.results td { padding: 8px 14px; text-align: left; font-size: 15px;
+    border-bottom: 1px solid rgba(255,255,255,0.12); font-variant-numeric: tabular-nums; }
+  table.results th { font-size: 11px; letter-spacing: 2px; color: #9aa3b2; }
+  table.results tr.me td { color: #ffd60a; font-weight: bold; }
+  .dot { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 8px; vertical-align: -1px; }
+  .you { font-size: 11px; background: #ffd60a; color: #111; border-radius: 4px; padding: 1px 6px; margin-left: 6px; }
+  .btn-row { display: flex; gap: 10px; }
+  .ghost-btn { cursor: pointer; background: transparent; color: #dfe3ea; border: 2px solid rgba(255,255,255,0.35);
+    border-radius: 10px; padding: 13px 26px; font-size: 16px; font-weight: bold; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="1280" height="720"></canvas>
+
+  <div id="hud-tl" class="panel">
+    <div class="lbl">RACE</div>
+    <div id="hud-lap">LAP 1/3</div>
+    <div id="hud-pos">P4/6</div>
+  </div>
+  <div id="hud-tr" class="panel">
+    <div class="lbl">TIME</div>
+    <div id="hud-time">00:00.00</div>
+    <div id="hud-best">BEST --:--.--</div>
+  </div>
+  <div id="hud-map" class="panel"><canvas id="minimap" width="180" height="104"></canvas></div>
+  <div id="hud-speed" class="panel">
+    <div><b id="hud-speed-num">0</b> <span>km/h</span></div>
+    <div id="hud-speedbar-wrap"><div id="hud-speedbar"></div></div>
+  </div>
+  <div id="hud-msg" class="hidden"></div>
+  <div id="hud-lights" class="hidden"><div class="light"></div><div class="light"></div><div class="light"></div></div>
+
+  <div id="screen-title" class="screen">
+    <h1>CINDER LOOP</h1>
+    <h2>GRAND PRIX &middot; 6 CARS &middot; 3 LAPS</h2>
+    <p class="sub">A top-down circuit racer. Brake early for the hairpins, drift the
+      S-curves with Space, and keep the field close — the rivals rubber-band,
+      so nobody ever runs away with it.</p>
+    <div class="pick-row" id="car-pick"></div>
+    <div class="pick-row">
+      <button class="variant selected" id="variant-normal">CINDER LOOP</button>
+      <button class="variant" id="variant-reverse">CINDER LOOP &middot; REVERSE</button>
+    </div>
+    <button class="big-btn" id="btn-start">START RACE</button>
+    <div class="keys"><b>W / &uarr;</b> accelerate &nbsp; <b>S / &darr;</b> brake / reverse &nbsp;
+      <b>A D / &larr; &rarr;</b> steer &nbsp; <b>SPACE</b> handbrake drift &nbsp; <b>R</b> restart &nbsp; <b>M</b> mute</div>
+  </div>
+
+  <div id="screen-results" class="screen hidden">
+    <h1 id="results-head">RACE COMPLETE</h1>
+    <h2>CINDER LOOP GRAND PRIX &middot; 3 LAPS</h2>
+    <table class="results">
+      <thead><tr><th>POS</th><th>DRIVER</th><th>TIME</th><th>BEST LAP</th></tr></thead>
+      <tbody id="results-body"></tbody>
+    </table>
+    <div class="btn-row">
+      <button class="big-btn" id="btn-again">RACE AGAIN</button>
+      <button class="ghost-btn" id="btn-change">CHANGE CAR</button>
+    </div>
+  </div>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
